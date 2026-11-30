@@ -759,6 +759,7 @@ class CountrySettingAdmin(AdminIPLogMixin, admin.ModelAdmin):
                 "address",
                 "address_ar",
                 "google_map_link",
+                "google_map_embed_url",
             ),
             "description": "Physical branch/office address and Google Maps link shown in the footer and contact sections.",
         }),
