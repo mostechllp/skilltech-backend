@@ -540,10 +540,27 @@ from django.contrib import messages
 from .models import VisitorLog
 
 
+class DeviceTypeFilter(admin.SimpleListFilter):
+    title = 'device type'
+    parameter_name = 'device_type'
+
+    def lookups(self, request, model_admin):
+        return [
+            ('desktop', 'Desktop'),
+            ('mobile', 'Mobile'),
+            ('tablet', 'Tablet'),
+        ]
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(device_type=self.value())
+        return queryset
+
+
 @admin.register(VisitorLog)
 class VisitorLogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'ip_address', 'country_badge', 'device_badge', 'path_display', 'referrer_display')
-    list_filter = ('device_type', 'is_bot', 'country')
+    list_filter = (DeviceTypeFilter, 'country')
     search_fields = ('ip_address', 'path', 'country', 'referrer', 'user_agent')
     date_hierarchy = 'created_at'
     ordering = ('-created_at',)
@@ -555,17 +572,16 @@ class VisitorLogAdmin(admin.ModelAdmin):
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = f'attachment; filename="visitor_reports_{timezone.now().strftime("%Y%m%d_%H%M")}.csv"'
         writer = csv.writer(response)
-        writer.writerow(['Date & Time', 'IP Address', 'Country', 'Country Code', 'Device Type', 'Is Bot', 'Visited Path', 'Referrer'])
+        writer.writerow(['Date & Time', 'IP Address', 'Country', 'Country Code', 'Device Type', 'Visited Path', 'Referrer'])
 
         from .utils import parse_device_info
         category_labels = {
             'desktop': 'Laptop / PC',
             'mobile': 'Mobile',
             'tablet': 'Tablet',
-            'bot': 'Bot',
         }
         for log in queryset:
-            device_name, category = parse_device_info(log.user_agent, log.device_type, log.is_bot)
+            device_name, category = parse_device_info(log.user_agent, log.device_type, False)
             cat_label = category_labels.get(category, 'Laptop / PC')
             full_device = f"{cat_label} · {device_name}"
             writer.writerow([
@@ -574,7 +590,6 @@ class VisitorLogAdmin(admin.ModelAdmin):
                 log.country,
                 log.country_code or '',
                 full_device,
-                'Yes' if log.is_bot else 'No',
                 log.path,
                 log.referrer or ''
             ])
@@ -608,13 +623,12 @@ class VisitorLogAdmin(admin.ModelAdmin):
 
     def device_badge(self, obj):
         from .utils import parse_device_info
-        device_name, category = parse_device_info(obj.user_agent, obj.device_type, obj.is_bot)
+        device_name, category = parse_device_info(obj.user_agent, obj.device_type, False)
 
         colors = {
             'desktop': '#062e5c',
             'mobile': '#0284c7',
             'tablet': '#7c3aed',
-            'bot': '#dc2626',
         }
         color = colors.get(category, '#4b5563')
 
@@ -622,7 +636,6 @@ class VisitorLogAdmin(admin.ModelAdmin):
             'desktop': ('💻', 'Laptop / PC'),
             'mobile': ('📱', 'Mobile'),
             'tablet': ('📱', 'Tablet'),
-            'bot': ('🤖', 'Bot'),
         }
         icon, cat_label = category_config.get(category, ('💻', 'Laptop / PC'))
 
@@ -673,18 +686,17 @@ class VisitorLogAdmin(admin.ModelAdmin):
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = f'attachment; filename="all_visitor_reports_{timezone.now().strftime("%Y%m%d")}.csv"'
         writer = csv.writer(response)
-        writer.writerow(['Date & Time', 'IP Address', 'Country', 'Country Code', 'Device Type', 'Is Bot', 'Visited Path', 'Referrer'])
+        writer.writerow(['Date & Time', 'IP Address', 'Country', 'Country Code', 'Device Type', 'Visited Path', 'Referrer'])
 
         from .utils import parse_device_info
         category_labels = {
             'desktop': 'Laptop / PC',
             'mobile': 'Mobile',
             'tablet': 'Tablet',
-            'bot': 'Bot',
         }
-        logs = VisitorLog.objects.filter(is_bot=False).order_by('-created_at')[:10000]
+        logs = VisitorLog.objects.all().order_by('-created_at')[:10000]
         for log in logs:
-            device_name, category = parse_device_info(log.user_agent, log.device_type, log.is_bot)
+            device_name, category = parse_device_info(log.user_agent, log.device_type, False)
             cat_label = category_labels.get(category, 'Laptop / PC')
             full_device = f"{cat_label} · {device_name}"
             writer.writerow([
@@ -693,7 +705,6 @@ class VisitorLogAdmin(admin.ModelAdmin):
                 log.country,
                 log.country_code or '',
                 full_device,
-                'Yes' if log.is_bot else 'No',
                 log.path,
                 log.referrer or ''
             ])
