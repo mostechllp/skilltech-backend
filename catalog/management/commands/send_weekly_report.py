@@ -13,12 +13,12 @@ def generate_weekly_report_data():
     two_weeks_ago = now - datetime.timedelta(days=14)
 
     # Current 7 days
-    curr_qs = VisitorLog.objects.filter(created_at__gte=week_ago, is_bot=False)
+    curr_qs = VisitorLog.objects.filter(created_at__gte=week_ago)
     curr_total = curr_qs.count()
     curr_unique = curr_qs.values('ip_address').distinct().count()
 
     # Previous 7 days
-    prev_qs = VisitorLog.objects.filter(created_at__gte=two_weeks_ago, created_at__lt=week_ago, is_bot=False)
+    prev_qs = VisitorLog.objects.filter(created_at__gte=two_weeks_ago, created_at__lt=week_ago)
     prev_total = prev_qs.count()
     prev_unique = prev_qs.values('ip_address').distinct().count()
 
