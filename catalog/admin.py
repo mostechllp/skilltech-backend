@@ -540,10 +540,27 @@ from django.contrib import messages
 from .models import VisitorLog
 
 
+class DeviceTypeFilter(admin.SimpleListFilter):
+    title = 'device type'
+    parameter_name = 'device_type'
+
+    def lookups(self, request, model_admin):
+        return [
+            ('desktop', 'Desktop'),
+            ('mobile', 'Mobile'),
+            ('tablet', 'Tablet'),
+        ]
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(device_type=self.value())
+        return queryset
+
+
 @admin.register(VisitorLog)
 class VisitorLogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'ip_address', 'country_badge', 'device_badge', 'path_display', 'referrer_display')
-    list_filter = ('device_type', 'country')
+    list_filter = (DeviceTypeFilter, 'country')
     search_fields = ('ip_address', 'path', 'country', 'referrer', 'user_agent')
     date_hierarchy = 'created_at'
     ordering = ('-created_at',)
