@@ -54,7 +54,7 @@ class GlobalLocationAdmin(AdminIPLogMixin, admin.ModelAdmin):
     list_display = ('country', 'country_ar', 'phone', 'email', 'active', 'order')
     list_editable = ('active', 'order')
     search_fields = ('country', 'country_ar', 'address', 'address_ar', 'phone', 'email')
-    fields = ('country', 'country_ar', 'address', 'address_ar', 'phone', 'email', 'map_iframe', 'map_link', 'active', 'order')
+    fields = ('country', 'country_ar', 'address', 'address_ar', 'phone', 'email', 'image', 'map_iframe', 'map_link', 'active', 'order')
 
 @admin.register(BranchLocation)
 class BranchLocationAdmin(AdminIPLogMixin, admin.ModelAdmin):
