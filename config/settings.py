@@ -16,7 +16,19 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "https://skillfe.9pc.in",
     "https://skilltechonline.com",
-    "https://www.skilltechonline.com"
+    "https://www.skilltechonline.com",
+    "https://test.skilltechonline.com",
+    "https://www.test.skilltechonline.com",
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:3000",
+    "https://skilltechonline.com",
+    "https://www.skilltechonline.com",
+    "https://app.skilltechonline.com",
+    "https://test.skilltechonline.com",
+    "https://www.test.skilltechonline.com",
+    "https://api-test.skilltechonline.com",
 ]
 
 CORS_ALLOW_CREDENTIALS = True

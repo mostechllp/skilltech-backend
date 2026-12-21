@@ -1,8 +1,9 @@
 import datetime
+from io import BytesIO
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from django.db.models import Count
-from django.core.mail import send_mail, get_connection
+from django.core.mail import EmailMessage, get_connection
 from django.conf import settings
 from catalog.models import VisitorLog, SiteSettings
 
@@ -13,12 +14,12 @@ def generate_weekly_report_data():
     two_weeks_ago = now - datetime.timedelta(days=14)
 
     # Current 7 days
-    curr_qs = VisitorLog.objects.filter(created_at__gte=week_ago, is_bot=False)
+    curr_qs = VisitorLog.objects.filter(created_at__gte=week_ago)
     curr_total = curr_qs.count()
     curr_unique = curr_qs.values('ip_address').distinct().count()
 
     # Previous 7 days
-    prev_qs = VisitorLog.objects.filter(created_at__gte=two_weeks_ago, created_at__lt=week_ago, is_bot=False)
+    prev_qs = VisitorLog.objects.filter(created_at__gte=two_weeks_ago, created_at__lt=week_ago)
     prev_total = prev_qs.count()
     prev_unique = prev_qs.values('ip_address').distinct().count()
 
@@ -48,10 +49,11 @@ def generate_weekly_report_data():
             name = 'Unknown'
         country_totals[name] = country_totals.get(name, 0) + c['views']
 
-    top_countries = [
+    all_countries = [
         {'country': name, 'views': views}
-        for name, views in sorted(country_totals.items(), key=lambda x: x[1], reverse=True)[:5]
+        for name, views in sorted(country_totals.items(), key=lambda x: x[1], reverse=True)
     ]
+    top_countries = all_countries[:5]
 
     # Devices
     device_counts = dict(
@@ -71,6 +73,9 @@ def generate_weekly_report_data():
     return {
         'start_date': week_ago.strftime('%b %d, %Y'),
         'end_date': now.strftime('%b %d, %Y'),
+        'file_start': week_ago.strftime('%Y-%m-%d'),
+        'file_end': now.strftime('%Y-%m-%d'),
+        'week_ago': week_ago,
         'curr_total': curr_total,
         'curr_unique': curr_unique,
         'prev_total': prev_total,
@@ -78,6 +83,7 @@ def generate_weekly_report_data():
         'growth_str': growth_str,
         'top_pages': top_pages,
         'top_countries': top_countries,
+        'all_countries': all_countries,
         'desktop_cnt': desktop_cnt,
         'desktop_pct': desktop_pct,
         'mobile_cnt': mobile_cnt,
@@ -210,9 +216,96 @@ def build_email_html(data):
 </html>"""
 
 
+def build_weekly_excel_report(data):
+    """
+    Generates an Excel (.xlsx) workbook in memory containing the full
+    visitor logs from the past 7 days.
+    """
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    from catalog.utils import parse_device_info, get_country_name
+
+    wb = openpyxl.Workbook()
+
+    navy_fill = PatternFill(start_color="3351A3", end_color="3351A3", fill_type="solid")
+    alt_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    regular_font = Font(name="Calibri", size=10, color="1E293B")
+    thin_side = Side(border_style="thin", color="E2E8F0")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    # ===== Full Visitor Logs =====
+    ws_logs = wb.active
+    ws_logs.title = "Full Visitor Logs"
+    headers = [
+        "Date & Time",
+        "IP Address",
+        "Country",
+        "Country Code",
+        "Device Category",
+        "Device Details",
+        "Visited Path",
+        "Referrer",
+    ]
+    category_labels = {
+        "desktop": "Laptop / PC",
+        "mobile": "Mobile",
+        "tablet": "Tablet",
+    }
+
+    for col_idx, h_text in enumerate(headers, start=1):
+        cell = ws_logs.cell(row=1, column=col_idx, value=h_text)
+        cell.font = header_font
+        cell.fill = navy_fill
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+        cell.border = cell_border
+    ws_logs.row_dimensions[1].height = 24
+    ws_logs.freeze_panes = "A2"
+
+    logs = VisitorLog.objects.filter(created_at__gte=data["week_ago"]).order_by("-created_at")
+    row_num = 2
+    for log in logs:
+        raw_c = (log.country or "").strip()
+        code = (log.country_code or "").strip().upper()
+        country_name = get_country_name(raw_c) if len(raw_c) == 2 else (raw_c or get_country_name(code) or "Unknown")
+        device_name, category = parse_device_info(log.user_agent, log.device_type, False)
+        cat_label = category_labels.get(category, "Laptop / PC")
+
+        row_vals = [
+            timezone.localtime(log.created_at).strftime("%Y-%m-%d %H:%M:%S"),
+            log.ip_address or "",
+            country_name,
+            code,
+            cat_label,
+            device_name,
+            log.path or "/",
+            log.referrer or "",
+        ]
+        for col_idx, val in enumerate(row_vals, start=1):
+            c = ws_logs.cell(row=row_num, column=col_idx, value=val)
+            c.font = regular_font
+            c.border = cell_border
+            if row_num % 2 == 0:
+                c.fill = alt_fill
+        row_num += 1
+
+    if row_num > 2:
+        ws_logs.auto_filter.ref = f"A1:H{row_num - 1}"
+
+    col_widths = [22, 18, 22, 14, 16, 28, 42, 42]
+    for col_idx, width in enumerate(col_widths, start=1):
+        ws_logs.column_dimensions[get_column_letter(col_idx)].width = width
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf.getvalue()
+
+
 def send_weekly_report_email(recipient_override=None):
     data = generate_weekly_report_data()
-    html_content = build_email_html(data)
+    excel_bytes = build_weekly_excel_report(data)
 
     site_settings = SiteSettings.objects.first()
 
@@ -228,12 +321,16 @@ def send_weekly_report_email(recipient_override=None):
     else:
         recipient = 'skilltechdm@gmail.com'
 
-    subject = f"Skilltech Weekly Visitor Report ({data['start_date']} – {data['end_date']})"
+    subject = f"Skilltech Weekly Visitor Report ({data['start_date']} - {data['end_date']})"
     text_message = (
-        f"Skilltech Weekly Visitor Report ({data['start_date']} – {data['end_date']})\n\n"
-        f"Total Visits: {data['curr_total']:,} (Growth: {data['growth_str']})\n"
-        f"Unique Visitors: {data['curr_unique']:,}\n"
-        f"Desktop: {data['desktop_pct']}% | Mobile: {data['mobile_pct']}%\n"
+        f"Hello,\n\n"
+        f"Please find attached the Skill Tech Weekly Visitor Report Excel sheet "
+        f"covering {data['start_date']} to {data['end_date']}.\n\n"
+        f"Summary:\n"
+        f"- Total Visits: {data['curr_total']:,} ({data['growth_str']})\n"
+        f"- Unique Visitors: {data['curr_unique']:,}\n"
+        f"- Desktop: {data['desktop_pct']}% | Mobile: {data['mobile_pct']}% | Tablet: {data['tablet_pct']}%\n\n"
+        f"Regards,\nSkill Tech Analytics"
     )
 
     # Use SMTP credentials configured in SiteSettings (same as Quote/Contact forms)
@@ -251,15 +348,20 @@ def send_weekly_report_email(recipient_override=None):
         )
         from_email = site_settings.email_host_user
 
-    send_mail(
+    filename = f"Skilltech_Weekly_Visitor_Report_{data['file_start']}_to_{data['file_end']}.xlsx"
+    email = EmailMessage(
         subject=subject,
-        message=text_message,
+        body=text_message,
         from_email=from_email,
-        recipient_list=[recipient],
-        html_message=html_content,
+        to=[recipient],
         connection=connection,
-        fail_silently=False,
     )
+    email.attach(
+        filename,
+        excel_bytes,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    email.send(fail_silently=False)
     return recipient
 
 

@@ -1371,7 +1371,9 @@ class GlobalLocation(models.Model):
     address = models.TextField()
     address_ar = models.TextField(blank=True, null=True)
     address_ru = models.TextField(blank=True, null=True)
+    phone = models.CharField(max_length=50, blank=True, null=True, help_text='Office phone number (e.g. +91 96050 37980)')
     email = models.EmailField()
+    image = models.ImageField(upload_to='global_locations/', blank=True, null=True, help_text='Office / Showroom photo shown in Global Offices card')
     map_iframe = models.TextField(help_text='Paste the full iframe code from Google Maps (Share -> Embed a map)')
     map_link = models.URLField(help_text='Google Maps Link (for Get Directions button)')
     active = models.BooleanField(default=True)
@@ -1691,6 +1693,8 @@ class CountrySetting(models.Model):
     address = models.TextField(blank=True, null=True, help_text="English Address")
     address_ar = models.TextField(blank=True, null=True, help_text="Arabic Address")
     address_ru = models.TextField(blank=True, null=True, help_text="Russian Address")
+    google_map_link = models.URLField(max_length=500, blank=True, null=True, help_text="Google Maps link for this country/office")
+    google_map_embed_url = models.TextField(blank=True, null=True, help_text="Google Maps Embed URL (https://www.google.com/maps/embed?pb=... or full iframe embed code)")
 
     active = models.BooleanField(default=True, db_index=True)
     order = models.PositiveIntegerField(default=0, db_index=True)

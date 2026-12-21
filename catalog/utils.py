@@ -77,20 +77,12 @@ def convert_image_to_webp(image_field, quality=85):
 # =====================================================================
 def get_device_type(user_agent):
     """
-    Classifies a user agent into desktop, mobile, tablet, or bot.
+    Classifies a user agent into desktop, mobile, or tablet.
     """
     if not user_agent:
         return 'desktop', False
 
     ua = user_agent.lower()
-
-    bot_indicators = (
-        'bot', 'crawl', 'spider', 'slurp', 'googlebot', 'bingbot', 'yandex',
-        'baiduspider', 'ahrefs', 'semrush', 'dotbot', 'facebookexternalhit',
-        'whatsapp', 'curl', 'python-requests', 'headlesschrome', 'lighthouse'
-    )
-    if any(b in ua for b in bot_indicators):
-        return 'bot', True
 
     if 'ipad' in ua or 'tablet' in ua or 'playbook' in ua or 'silk' in ua:
         return 'tablet', False
@@ -107,25 +99,11 @@ def parse_device_info(user_agent, device_type='desktop', is_bot=False):
     Returns: (display_name, category)
     e.g. ("iPhone (iOS 17.4)", "mobile"), ("Samsung (SM-S918B)", "mobile"), ("Windows 11 PC", "desktop")
     """
-    if is_bot:
-        return "Bot / Crawler", "bot"
-
     if not user_agent:
-        category = device_type or 'desktop'
+        category = device_type if device_type in ('desktop', 'mobile', 'tablet') else 'desktop'
         return f"{category.capitalize()} Device", category
 
     ua = user_agent.lower()
-
-    # 1. Check Bot indicators
-    bot_indicators = (
-        'googlebot', 'bingbot', 'yandex', 'baiduspider', 'ahrefs', 'semrush',
-        'dotbot', 'facebookexternalhit', 'whatsapp', 'curl', 'python-requests',
-        'headlesschrome', 'lighthouse', 'crawl', 'spider', 'slurp', 'bot'
-    )
-    for b in bot_indicators:
-        if b in ua:
-            clean_bot = 'Googlebot' if 'googlebot' in b else ('Bingbot' if 'bingbot' in b else 'Bot / Crawler')
-            return clean_bot, "bot"
 
     # 2. iPhone
     if 'iphone' in ua:
